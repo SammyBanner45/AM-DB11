@@ -22,31 +22,47 @@ export default function DB11ScrollCanvas({
     useEffect(() => {
         let loadedCount = 0;
         const loadedImages: HTMLImageElement[] = [];
+        let isCancelled = false;
 
         const loadImages = async () => {
+            const promises = [];
+
             for (let i = 1; i <= totalFrames; i++) {
                 const img = new Image();
                 // Dynamically handle naming: "ezgif-frame-001.jpg"
                 const formattedIndex = i.toString().padStart(3, '0');
                 img.src = `${imageFolderPath}/ezgif-frame-${formattedIndex}.jpg`;
 
-                await new Promise((resolve) => {
+                const promise = new Promise((resolve) => {
                     img.onload = () => {
-                        loadedCount++;
-                        resolve(true);
+                        if (!isCancelled) {
+                            loadedCount++;
+                            resolve(img);
+                        }
                     };
                     img.onerror = () => {
                         console.error(`Failed to load frame ${i}`);
-                        resolve(false);
+                        resolve(null);
                     };
                 });
-                loadedImages[i - 1] = img;
+                promises.push(promise);
             }
-            setImages(loadedImages);
-            setIsLoaded(true);
+
+            const results = await Promise.all(promises);
+            
+            if (!isCancelled) {
+                // Filter out any failed loads (nulls) and cast to HTMLImageElement
+                const successImages = results.filter((img): img is HTMLImageElement => img !== null);
+                setImages(successImages);
+                setIsLoaded(true);
+            }
         };
 
         loadImages();
+
+        return () => {
+            isCancelled = true;
+        };
     }, [totalFrames, imageFolderPath]);
 
     // Render Logic
